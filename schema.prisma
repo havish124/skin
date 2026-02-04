@@ -1,0 +1,306 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String?
+  authProvider AuthProvider @default(EMAIL)
+  name         String?
+  phone        String?
+  role         UserRole  @default(CUSTOMER)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  // Relations
+  skincareProfile SkincareProfile?
+  orders          Order[]
+  reviews         Review[]
+  cart            Cart?
+  auditLogs       AuditLog[]
+
+  @@map("users")
+}
+
+model SkincareProfile {
+  id                   String   @id @default(cuid())
+  userId               String   @unique
+  skinType             SkinType
+  concerns             SkinConcern[]
+  avoidIngredients     String[]
+  preferIngredients    String[]
+  routineLevel         RoutineLevel
+  climate              Climate?
+  consent              Boolean  @default(false)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("skincare_profiles")
+}
+
+model Product {
+  id                   String    @id @default(cuid())
+  title                String
+  slug                 String    @unique
+  sku                  String    @unique
+  description          String
+  price                Float
+  salePrice            Float?
+  currency             String    @default("USD")
+  stockQty             Int       @default(0)
+  lowStockThreshold    Int       @default(10)
+  productType          String
+  concerns             SkinConcern[]
+  ingredients          Ingredient[]
+  howToUseSteps        String[]
+  images               String[]
+  videos               String[]
+  tags                 String[]
+  seoMetaTitle         String?
+  seoMetaDescription   String?
+  ogImage              String?
+  status               ProductStatus @default(DRAFT)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  // Relations
+  reviews     Review[]
+  cartItems   CartItem[]
+  orderItems  OrderItem[]
+  collections ProductCollection[]
+
+  @@map("products")
+}
+
+model Collection {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  description String?
+  productIds  String[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  products ProductCollection[]
+
+  @@map("collections")
+}
+
+model ProductCollection {
+  id           String @id @default(cuid())
+  collectionId String
+  productId    String
+  position     Int
+
+  // Relations
+  collection Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  product    Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([collectionId, productId])
+  @@map("product_collections")
+}
+
+model Review {
+  id        String       @id @default(cuid())
+  productId String
+  userId    String
+  rating    Int          // 1-5
+  title     String?
+  body      String
+  photos    String[]
+  status    ReviewStatus @default(PENDING)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  // Relations
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, userId])
+  @@map("reviews")
+}
+
+model Cart {
+  id        String   @id @default(cuid())
+  userId    String?  @unique
+  items     CartItem[]
+  subtotal  Float    @default(0)
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("carts")
+}
+
+model CartItem {
+  id         String @id @default(cuid())
+  cartId     String
+  productId  String
+  sku        String
+  qty        Int
+  priceAtTime Float
+
+  // Relations
+  cart    Cart    @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("cart_items")
+}
+
+model Order {
+  id               String           @id @default(cuid())
+  orderNumber      String           @unique
+  userId           String?
+  guestEmail       String?
+  shippingAddress  Json
+  billingAddress   Json?
+  items            OrderItem[]
+  subtotal         Float
+  discount         Float            @default(0)
+  shippingFee      Float            @default(0)
+  tax              Float            @default(0)
+  total            Float
+  paymentProvider  PaymentProvider
+  paymentStatus    PaymentStatus    @default(PENDING)
+  fulfillmentStatus FulfillmentStatus @default(PENDING)
+  shipmentStatus   ShipmentStatus   @default(NOT_SHIPPED)
+  trackingNumber   String?
+  shippingCarrier  String?
+  shippingEvents   Json[]           @default([])
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  // Relations
+  user User? @relation(fields: [userId], references: [id])
+
+  @@map("orders")
+}
+
+model OrderItem {
+  id             String @id @default(cuid())
+  orderId        String
+  productId      String
+  sku            String
+  titleSnapshot  String
+  qty            Int
+  unitPrice      Float
+  total          Float
+
+  // Relations
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@map("order_items")
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorUserId String
+  actionType String
+  entityType String
+  entityId   String
+  before     Json?
+  after      Json?
+  createdAt  DateTime @default(now())
+
+  // Relations
+  actor User @relation(fields: [actorUserId], references: [id])
+
+  @@map("audit_logs")
+}
+
+// Enums
+enum AuthProvider {
+  EMAIL
+  GOOGLE
+  APPLE
+}
+
+enum UserRole {
+  CUSTOMER
+  ADMIN
+  STAFF
+}
+
+enum SkinType {
+  OILY
+  DRY
+  COMBINATION
+  NORMAL
+  SENSITIVE
+}
+
+enum SkinConcern {
+  ACNE
+  PIGMENTATION
+  DULLNESS
+  AGING
+  DEHYDRATION
+  REDNESS
+  PORES
+  TEXTURE
+}
+
+enum RoutineLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+enum Climate {
+  HUMID
+  DRY
+  COLD
+  MIXED
+}
+
+enum ProductStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum PaymentProvider {
+  STRIPE
+  PAYPAL
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  REFUNDED
+  FAILED
+}
+
+enum FulfillmentStatus {
+  PENDING
+  FULFILLED
+  CANCELLED
+}
+
+enum ShipmentStatus {
+  NOT_SHIPPED
+  SHIPPED
+  IN_TRANSIT
+  DELIVERED
+}
